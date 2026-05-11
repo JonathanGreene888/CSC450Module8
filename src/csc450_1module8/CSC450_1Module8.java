@@ -2,10 +2,14 @@ package csc450_1module8;
 
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.locks.Condition;
+
 
 class Counter {
 	private int counter = 0;
 	private final Lock lock = new ReentrantLock();
+	private final Condition gotToTen = lock.newCondition();
+	private final Condition gotToZero = lock.newCondition();
 	
 	public void countUp() {
 		lock.lock();
@@ -14,6 +18,8 @@ class Counter {
 				counter++;
 				System.out.println("UP:" + counter);
 			}
+			// this handles larger systems so that the wrong thread doesn't get woken up and put back to sleep
+			gotToTen.signalAll();
 		} finally {
 			// avoids deadlocks
 			lock.unlock();
@@ -24,11 +30,18 @@ class Counter {
 	public void countDown() {
 		lock.lock();
 		try {
+			while (counter < 20) {
+				gotToTen.await();
+			}
 			while (counter > 0) {
 				counter--;
 				System.out.println("Down:" + counter);
 			}
-		} finally {
+			gotToZero.signalAll();
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		} 
+		finally {
 			lock.unlock();
 		}
 	
@@ -37,18 +50,16 @@ class Counter {
 
 public class CSC450_1Module8 {
 	public static void main(String[] args) {
-		Counter counter = new Counter(); // implement counter
+		
+		// implement counter
+		Counter counter = new Counter();
 		
 		// initialize threads
 		Thread thread1 = new Thread(counter::countUp, "Thread 1");
 		Thread thread2 = new Thread(counter::countDown, "Thread 2");
 		
 		thread1.start();
-		try {
-			thread1.join();
-		} catch  (InterruptedException e) {
-			e.printStackTrace();
-		}
+	
 		 thread2.start();
 	}
 	
